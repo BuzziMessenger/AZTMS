@@ -3,6 +3,9 @@ import { db } from "./firebase";
 
 const originalFetch = window.fetch.bind(window);
 
+// Werkgeverswachtwoord
+const EMPLOYER_PASSWORD = "AZexpress2027";
+
 function jsonResponse(data: unknown): Response {
   return new Response(JSON.stringify(data), {
     status: 200,
@@ -23,10 +26,61 @@ async function handleApi(url: string, init?: RequestInit): Promise<Response | nu
     // geen JSON body
   }
 
+  // --- INLOGGEN WERKGEVER: POST /api/auth/employer ---
+  if (url.includes("/api/auth/employer")) {
+    const password =
+      (body.password as string) ||
+      (body.employerPassword as string) ||
+      (body.pass as string) ||
+      (body.code as string) ||
+      "";
+
+    // Verkeerd wachtwoord -> niet inloggen
+    if (password !== EMPLOYER_PASSWORD) {
+      return jsonResponse(wrap({ ok: false, success: false, error: "Onjuist wachtwoord" }));
+    }
+
+    // Wachtwoord klopt -> werkgever automatisch aanmaken als hij nog niet bestaat
+    try {
+      const ref = doc(db, "settings", "employer");
+      const snap = await getDoc(ref);
+      if (!snap.exists()) {
+        await setDoc(ref, {
+          employerName: "AZexpress",
+          configured: true,
+          hasPassword: true,
+          createdAt: serverTimestamp(),
+        });
+      }
+      return jsonResponse(
+        wrap({
+          ok: true,
+          success: true,
+          employer: { employerName: "AZexpress", configured: true },
+          token: "employer-token",
+        })
+      );
+    } catch {
+      // Firestore even niet bereikbaar, maar wachtwoord klopt dus toch doorlaten
+      return jsonResponse(
+        wrap({
+          ok: true,
+          success: true,
+          employer: { employerName: "AZexpress", configured: true },
+          token: "employer-token",
+        })
+      );
+    }
+  }
+
   // --- INLOGGEN CHAUFFEUR: POST /api/auth/driver ---
-  // Als chauffeur niet bestaat -> automatisch aanmaken
   if (url.includes("/api/auth/driver")) {
-    const rawName = (body.driverName as string) || (body.name as string) || (body.driver as string) || (body.username as string) || "";
+    const rawName =
+      (body.driverName as string) ||
+      (body.name as string) ||
+      (body.driver as string) ||
+      (body.username as string) ||
+      "";
     const name = rawName.trim();
     if (!name) {
       return jsonResponse(wrap({ ok: false, success: false, error: "Voer een naam in" }));
@@ -40,67 +94,38 @@ async function handleApi(url: string, init?: RequestInit): Promise<Response | nu
       });
 
       if (found) {
-        // Bestaat al -> gewoon inloggen
         return jsonResponse(
           wrap({ ok: true, success: true, driver: { id: found.id, ...found.data() }, token: "demo-token" })
         );
       }
 
-      // Bestaat NOG NIET -> automatisch aanmaken in Firestore
+      // Bestaat nog niet -> automatisch aanmaken
       const newDriver = {
         name,
         createdAt: serverTimestamp(),
         createdBySelf: true,
         active: true,
-        // eventuele extra velden uit het formulier meenemen
         pin: body.pin || null,
         phone: body.phone || null,
       };
-      // We gebruiken de naam als document-ID, zodat hij nooit dubbel kan
       await setDoc(doc(db, "drivers", name), newDriver);
 
       return jsonResponse(
-        wrap({
-          ok: true,
-          success: true,
-          isNew: true,
-          driver: { id: name, ...newDriver },
-          token: "demo-token",
-        })
+        wrap({ ok: true, success: true, isNew: true, driver: { id: name, ...newDriver }, token: "demo-token" })
       );
-    } catch (e) {
-      // Als Firestore even niet bereikbaar is, laat hem toch door
-      // zodat hij niet vastloopt op het inlogscherm
+    } catch {
       return jsonResponse(
         wrap({ ok: true, success: true, driver: { id: name, name }, token: "demo-token" })
       );
     }
   }
 
-  // --- INLOGGEN WERKGEVER ---
-  if (url.includes("/api/auth/employer")) {
-    try {
-      const snap = await getDoc(doc(db, "settings", "employer"));
-      if (snap.exists()) {
-        return jsonResponse(wrap({ ok: true, success: true, employer: snap.data() }));
-      }
-    } catch {
-      // val door
-    }
-    return jsonResponse(wrap({ configured: false, hasPassword: false, employerName: "" }));
-  }
-
   // --- GET /api/auth/employer-status ---
+  // Nu altijd configured: true, want het wachtwoord staat vast
   if (url.includes("/api/auth/employer-status")) {
-    try {
-      const snap = await getDoc(doc(db, "settings", "employer"));
-      if (snap.exists()) {
-        return jsonResponse(wrap({ configured: true, hasPassword: true, ...snap.data() }));
-      }
-    } catch {
-      // val door
-    }
-    return jsonResponse(wrap({ configured: false, hasPassword: false, employerName: "" }));
+    return jsonResponse(
+      wrap({ configured: true, hasPassword: true, employerName: "AZexpress" })
+    );
   }
 
   // --- GET /api/fleet/driver-names ---
