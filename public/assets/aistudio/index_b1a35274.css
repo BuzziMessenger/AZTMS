@@ -1,0 +1,57 @@
+@import url('https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800;900&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --paper: #f4f0e8;
+  --surface: #fffdf8;
+  --ink: #171713;
+  --muted: #6d6a61;
+  --line: #d9d2c3;
+  --accent: #e85d04;
+  --accent-dark: #b74700;
+  --blue: #0083c8;
+  --green: #0a7a3c;
+  --danger: #b42318;
+  --dark: #0d0d0d;
+}
+
+* { box-sizing: border-box; }
+html { background: var(--paper); }
+body { margin: 0; font-family: 'Archivo', system-ui, sans-serif; color: var(--ink); background: var(--paper); }
+.mono { font-family: 'IBM Plex Mono', ui-monospace, monospace; }
+input, select, textarea { font: inherit; }
+.field { width: 100%; border: 1px solid var(--line); background: #fff; border-radius: 10px; padding: 0.65rem 0.8rem; color: var(--ink); outline: none; }
+.field:focus { border-color: var(--ink); box-shadow: 0 0 0 2px rgba(23,23,19,.12); }
+.label { display: block; font-size: 0.72rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 0.35rem; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: .45rem; border-radius: 999px; padding: .6rem 1rem; font-weight: 700; font-size: .9rem; border: 1px solid transparent; cursor: pointer; }
+.btn-primary { background: var(--accent); color: #fff; }
+.btn-primary:hover { background: var(--accent-dark); }
+.btn-dark { background: var(--ink); color: #fff; }
+.btn-ghost { background: transparent; border-color: var(--line); color: var(--ink); }
+.btn-ghost:hover { background: #fff; }
+.btn:disabled { opacity: .55; cursor: wait; }
+@media (max-width: 640px) {
+  .btn { min-height: 44px; padding: .7rem 1rem; font-size: .95rem; }
+  .field { min-height: 44px; padding: .7rem .8rem; font-size: 1rem; }
+  select.field, select { font-size: 1rem; }
+}
+.pill { display: inline-flex; align-items: center; border-radius: 999px; padding: .22rem .6rem; font-size: .74rem; font-weight: 800; letter-spacing: .02em; }
+.pill-open { background: #ffe8d8; color: #9a3d00; }
+.pill-paid { background: #dcefe2; color: #0a6a33; }
+.pill-none { background: #ece9e0; color: #5f5c54; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; }
+.trip-row { text-align: left; width: 100%; border: 1px solid var(--line); border-radius: 14px; padding: .85rem .95rem; background: var(--surface); cursor: pointer; }
+.trip-row:hover { border-color: #a8a092; }
+.trip-row.active { border-color: var(--ink); box-shadow: 0 0 0 2px var(--ink); }
+.pin { display: flex; align-items: center; justify-content: center; min-width: 30px; height: 30px; padding: 0 6px; border-radius: 999px; background: var(--accent); color: #fff; font-weight: 900; font-size: 13px; border: 2px solid #fff; box-shadow: 0 2px 8px rgba(0,0,0,.35); }
+/* No ::after label: the pin's own text is the driver name (see
+   applyPinLabels). A pseudo-element would show the name twice. */
+.pin::after { content: none; }
+.pin--name { min-width: 0; width: auto; max-width: 210px; padding: 0 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1; }
+.maplibregl-marker[data-pin-label]::after { content: none; }
+.pin--on { background: var(--ink); transform: scale(1.15); }
+.map-selected { border-color: var(--ink) !important; box-shadow: 0 0 0 2px var(--ink); }
+.live-map-wrap { border: 1px solid var(--line); border-radius: 16px; overflow: hidden; background: #eef6fb; }
+.live-map { width: 100%; height: 420px; }

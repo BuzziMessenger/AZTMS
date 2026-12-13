@@ -1,0 +1,517 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default-Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------------------------------------------------------
+    // Global Hardened Helpers
+    // ---------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'prinsrobbin@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function hasActiveDriverProfile() {
+      return isVerifiedUser()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.driverNameNorm is string
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.driverNameNorm.size() >= 1;
+    }
+
+    function userDriverNorm() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.driverNameNorm;
+    }
+
+    function isTripParticipant(tripData) {
+      return isAdmin() || (
+        isVerifiedUser() && (
+          tripData.createdByUid == request.auth.uid ||
+          (hasActiveDriverProfile() && (
+            tripData.driverNameNorm == userDriverNorm() ||
+            tripData.assignedDriverNorm == userDriverNorm()
+          ))
+        )
+      );
+    }
+
+    // ---------------------------------------------------------
+    // Entity Validators (Validation Blueprints)
+    // ---------------------------------------------------------
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'driverName', 'driverNameNorm', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'role', 'driverName', 'driverNameNorm', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.email is string && data.email.size() <= 160
+        && data.role == 'driver'
+        && data.driverName is string && data.driverName.size() <= 80
+        && data.driverNameNorm is string && data.driverNameNorm.size() <= 80
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['email', 'createdAt'])
+        && data.keys().hasOnly(['email', 'createdAt'])
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.createdAt is timestamp;
+    }
+
+    function isValidDriverEntry(data) {
+      return data.keys().hasAll(['name', 'normalizedName', 'plate', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'normalizedName', 'plate', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.normalizedName is string && data.normalizedName.size() >= 1 && data.normalizedName.size() <= 80
+        && data.plate is string && data.plate.size() <= 24
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDriverContact(data) {
+      return data.keys().hasAll(['driverName', 'normalizedName', 'phone', 'updatedAt'])
+        && data.keys().hasOnly(['driverName', 'normalizedName', 'phone', 'updatedAt'])
+        && data.driverName is string && data.driverName.size() >= 1 && data.driverName.size() <= 80
+        && data.normalizedName is string && data.normalizedName.size() >= 1 && data.normalizedName.size() <= 80
+        && data.phone is string && data.phone.size() <= 40
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFleetPlate(data) {
+      return data.keys().hasAll(['plate', 'createdByUid', 'createdAt'])
+        && data.keys().hasOnly(['plate', 'createdByUid', 'createdAt'])
+        && data.plate is string && data.plate.size() >= 1 && data.plate.size() <= 24
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    function isValidFleetClient(data) {
+      return data.keys().hasAll(['name', 'createdByUid', 'createdAt'])
+        && data.keys().hasOnly(['name', 'createdByUid', 'createdAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    function isValidTrip(data) {
+      return data.keys().hasAll([
+          'tripNumber', 'tripDate', 'driver', 'driverNameNorm', 'assignedDriver', 'assignedDriverNorm',
+          'createdByUid', 'plate', 'plateConfirmed', 'plateConfirmedBy', 'plateConfirmedAt',
+          'client', 'contactName', 'contactPhone', 'startedAt', 'completedAt', 'completedBy',
+          'locationLat', 'locationLng', 'locationAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'tripNumber', 'tripDate', 'driver', 'driverNameNorm', 'assignedDriver', 'assignedDriverNorm',
+          'createdByUid', 'plate', 'plateConfirmed', 'plateConfirmedBy', 'plateConfirmedAt',
+          'client', 'contactName', 'contactPhone', 'startedAt', 'completedAt', 'completedBy',
+          'locationLat', 'locationLng', 'locationAt', 'createdAt', 'updatedAt'
+        ])
+        && data.tripNumber is int && data.tripNumber >= 1 && data.tripNumber <= 9999999
+        && data.tripDate is string && data.tripDate.size() == 10 && data.tripDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.driver is string && data.driver.size() <= 80
+        && data.driverNameNorm is string && data.driverNameNorm.size() <= 80
+        && data.assignedDriver is string && data.assignedDriver.size() <= 80
+        && data.assignedDriverNorm is string && data.assignedDriverNorm.size() <= 80
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
+        && data.plate is string && data.plate.size() <= 24
+        && data.plateConfirmed is bool
+        && data.plateConfirmedBy is string && data.plateConfirmedBy.size() <= 80
+        && data.plateConfirmedAt is string && data.plateConfirmedAt.size() <= 40
+        && data.client is string && data.client.size() <= 100
+        && data.contactName is string && data.contactName.size() <= 100
+        && data.contactPhone is string && data.contactPhone.size() <= 40
+        && data.startedAt is string && data.startedAt.size() <= 40
+        && data.completedAt is string && data.completedAt.size() <= 40
+        && data.completedBy is string && data.completedBy.size() <= 80
+        && (data.locationLat == null || (data.locationLat is number && data.locationLat >= -90 && data.locationLat <= 90))
+        && (data.locationLng == null || (data.locationLng is number && data.locationLng >= -180 && data.locationLng <= 180))
+        && data.locationAt is string && data.locationAt.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStop(data) {
+      return data.keys().hasAll(['place', 'note', 'authorName', 'authorUid', 'createdAt'])
+        && data.keys().hasOnly(['place', 'note', 'authorName', 'authorUid', 'createdAt'])
+        && data.place is string && data.place.size() >= 1 && data.place.size() <= 160
+        && data.note is string && data.note.size() <= 300
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80
+        && data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    function isValidComment(data) {
+      return data.keys().hasAll(['authorName', 'authorUid', 'text', 'createdAt'])
+        && data.keys().hasOnly(['authorName', 'authorUid', 'text', 'createdAt'])
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80
+        && data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 600
+        && data.createdAt is timestamp;
+    }
+
+    function isValidFine(data) {
+      return data.keys().hasAll(['description', 'amountCents', 'fineDate', 'createdByUid', 'createdAt'])
+        && data.keys().hasOnly(['description', 'amountCents', 'fineDate', 'createdByUid', 'createdAt'])
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 200
+        && data.amountCents is int && data.amountCents >= 0 && data.amountCents <= 100000000
+        && data.fineDate is string && data.fineDate.size() <= 10
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    function isValidInvoice(data) {
+      return data.keys().hasAll(['amountCents', 'status', 'reference', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['amountCents', 'status', 'reference', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.amountCents is int && data.amountCents >= 0 && data.amountCents <= 1000000000
+        && data.status in ['open', 'verstuurd', 'betaald']
+        && data.reference is string && data.reference.size() <= 120
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDocument(data) {
+      return data.keys().hasAll(['fileName', 'contentType', 'sizeBytes', 'dataUrl', 'authorName', 'authorUid', 'createdAt'])
+        && data.keys().hasOnly(['fileName', 'contentType', 'sizeBytes', 'dataUrl', 'authorName', 'authorUid', 'createdAt'])
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 160
+        && data.contentType is string && data.contentType.size() >= 1 && data.contentType.size() <= 120
+        && data.sizeBytes is int && data.sizeBytes >= 1 && data.sizeBytes <= 750000
+        && data.dataUrl is string && data.dataUrl.size() >= 1 && data.dataUrl.size() <= 750000
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80
+        && data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSignature(data) {
+      return data.keys().hasAll([
+          'customerName', 'note', 'placeName', 'street', 'houseNumber', 'postcode',
+          'latitude', 'longitude', 'accuracyMeters', 'imageDataUrl', 'signedAt',
+          'authorName', 'authorUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'customerName', 'note', 'placeName', 'street', 'houseNumber', 'postcode',
+          'latitude', 'longitude', 'accuracyMeters', 'imageDataUrl', 'signedAt',
+          'authorName', 'authorUid', 'createdAt', 'updatedAt'
+        ])
+        && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 100
+        && data.note is string && data.note.size() <= 300
+        && data.placeName is string && data.placeName.size() <= 100
+        && data.street is string && data.street.size() <= 120
+        && data.houseNumber is string && data.houseNumber.size() <= 24
+        && data.postcode is string && data.postcode.size() <= 24
+        && (data.latitude == null || (data.latitude is number && data.latitude >= -90 && data.latitude <= 90))
+        && (data.longitude == null || (data.longitude is number && data.longitude >= -180 && data.longitude <= 180))
+        && (data.accuracyMeters == null || (data.accuracyMeters is number && data.accuracyMeters >= 0 && data.accuracyMeters <= 100000))
+        && data.imageDataUrl is string && data.imageDataUrl.size() >= 1 && data.imageDataUrl.size() <= 120000
+        && data.signedAt is string && data.signedAt.size() >= 1 && data.signedAt.size() <= 40
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80
+        && data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDriverLocation(data) {
+      return data.keys().hasAll([
+          'driverName', 'driverNameNorm', 'driverUid', 'latitude', 'longitude',
+          'accuracyMeters', 'speedKmh', 'updatedAt', 'serverUpdatedAt'
+        ])
+        && data.keys().hasOnly([
+          'driverName', 'driverNameNorm', 'driverUid', 'latitude', 'longitude',
+          'accuracyMeters', 'speedKmh', 'updatedAt', 'serverUpdatedAt'
+        ])
+        && data.driverName is string && data.driverName.size() >= 1 && data.driverName.size() <= 80
+        && data.driverNameNorm is string && data.driverNameNorm.size() >= 1 && data.driverNameNorm.size() <= 80
+        && data.driverUid is string && data.driverUid.size() >= 1 && data.driverUid.size() <= 128
+        && data.latitude is number && data.latitude >= -90 && data.latitude <= 90
+        && data.longitude is number && data.longitude >= -180 && data.longitude <= 180
+        && (data.accuracyMeters == null || (data.accuracyMeters is number && data.accuracyMeters >= 0 && data.accuracyMeters <= 100000))
+        && (data.speedKmh == null || (data.speedKmh is number && data.speedKmh >= 0 && data.speedKmh <= 300))
+        && data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 40
+        && data.serverUpdatedAt is timestamp;
+    }
+
+    function isValidRoutePoint(data) {
+      return data.keys().hasAll([
+          'driverName', 'driverNameNorm', 'driverUid', 'tripDate', 'latitude',
+          'longitude', 'accuracyMeters', 'speedKmh', 'recordedAt', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'driverName', 'driverNameNorm', 'driverUid', 'tripDate', 'latitude',
+          'longitude', 'accuracyMeters', 'speedKmh', 'recordedAt', 'createdAt'
+        ])
+        && data.driverName is string && data.driverName.size() >= 1 && data.driverName.size() <= 80
+        && data.driverNameNorm is string && data.driverNameNorm.size() >= 1 && data.driverNameNorm.size() <= 80
+        && data.driverUid is string && data.driverUid.size() >= 1 && data.driverUid.size() <= 128
+        && data.tripDate is string && data.tripDate.size() == 10 && data.tripDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.latitude is number && data.latitude >= -90 && data.latitude <= 90
+        && data.longitude is number && data.longitude >= -180 && data.longitude <= 180
+        && (data.accuracyMeters == null || (data.accuracyMeters is number && data.accuracyMeters >= 0 && data.accuracyMeters <= 100000))
+        && (data.speedKmh == null || (data.speedKmh is number && data.speedKmh >= 0 && data.speedKmh <= 300))
+        && data.recordedAt is string && data.recordedAt.size() >= 1 && data.recordedAt.size() <= 40
+        && data.createdAt is timestamp;
+    }
+
+    // ---------------------------------------------------------
+    // Collection Rules
+    // ---------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isValidId(userId) && ((isVerifiedUser() && request.auth.uid == userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && isVerifiedUser()
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isVerifiedUser()
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['driverName', 'driverNameNorm', 'email', 'updatedAt']);
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /admins/{userId} {
+      allow get, list: if isAdmin();
+      allow create, update: if isValidId(userId) && isAdmin() && isValidAdminRecord(incoming()) && incoming().createdAt == request.time;
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /drivers/{driverId} {
+      allow get: if isValidId(driverId) && isVerifiedUser();
+      allow list: if isVerifiedUser() && resource.data.normalizedName is string;
+      allow create: if isValidId(driverId) && isVerifiedUser()
+        && isValidDriverEntry(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(driverId) && isAdmin()
+        && isValidDriverEntry(incoming())
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'normalizedName', 'plate', 'updatedAt']);
+      allow delete: if isValidId(driverId) && isAdmin();
+    }
+
+    match /driverContacts/{driverId} {
+      allow get: if isValidId(driverId) && isAdmin();
+      allow list: if isAdmin();
+      allow create, update: if isValidId(driverId) && isAdmin()
+        && isValidDriverContact(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(driverId) && isAdmin();
+    }
+
+    match /plates/{plateId} {
+      allow get: if isValidId(plateId) && isVerifiedUser();
+      allow list: if isVerifiedUser() && resource.data.plate is string;
+      allow create: if isValidId(plateId) && isVerifiedUser()
+        && isValidFleetPlate(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow delete: if isValidId(plateId) && isAdmin();
+    }
+
+    match /clients/{clientId} {
+      allow get: if isValidId(clientId) && isVerifiedUser();
+      allow list: if isVerifiedUser() && resource.data.name is string;
+      allow create: if isValidId(clientId) && isVerifiedUser()
+        && isValidFleetClient(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow delete: if isValidId(clientId) && isAdmin();
+    }
+
+    match /trips/{tripId} {
+      allow get: if isValidId(tripId) && isTripParticipant(existing());
+      allow list: if isAdmin() || (
+        isVerifiedUser() && (
+          resource.data.createdByUid == request.auth.uid ||
+          (hasActiveDriverProfile() && (
+            resource.data.driverNameNorm == userDriverNorm() ||
+            resource.data.assignedDriverNorm == userDriverNorm()
+          ))
+        )
+      );
+      allow create: if isValidId(tripId) && isVerifiedUser()
+        && isValidTrip(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (isAdmin() || incoming().plate.size() >= 1);
+      allow update: if isValidId(tripId) && isVerifiedUser()
+        && isValidTrip(incoming())
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() || (
+            isTripParticipant(existing()) && (
+              // Action 1: Driver updates client & contact person
+              incoming().diff(existing()).affectedKeys().hasOnly(['client', 'contactName', 'contactPhone', 'updatedAt']) ||
+              // Action 2: Driver confirms or updates plate
+              incoming().diff(existing()).affectedKeys().hasOnly(['plate', 'plateConfirmed', 'plateConfirmedBy', 'plateConfirmedAt', 'updatedAt']) ||
+              // Action 3: Driver starts trip
+              incoming().diff(existing()).affectedKeys().hasOnly(['plate', 'plateConfirmed', 'plateConfirmedBy', 'plateConfirmedAt', 'client', 'contactName', 'contactPhone', 'startedAt', 'updatedAt']) ||
+              // Action 4: Driver toggles completion
+              incoming().diff(existing()).affectedKeys().hasOnly(['completedAt', 'completedBy', 'updatedAt']) ||
+              // Action 5: Driver updates trip GPS location
+              incoming().diff(existing()).affectedKeys().hasOnly(['locationLat', 'locationLng', 'locationAt', 'updatedAt'])
+            )
+          )
+        );
+      allow delete: if isValidId(tripId) && isAdmin();
+
+      match /stops/{stopId} {
+        allow get, list: if exists(/databases/$(database)/documents/trips/$(tripId))
+          && isTripParticipant(get(/databases/$(database)/documents/trips/$(tripId)).data);
+        allow create: if isValidId(stopId) && isVerifiedUser()
+          && exists(/databases/$(database)/documents/trips/$(tripId))
+          && isTripParticipant(get(/databases/$(database)/documents/trips/$(tripId)).data)
+          && isValidStop(incoming())
+          && incoming().authorUid == request.auth.uid
+          && incoming().createdAt == request.time;
+        allow delete: if isValidId(stopId) && isAdmin();
+      }
+
+      match /comments/{commentId} {
+        allow get, list: if exists(/databases/$(database)/documents/trips/$(tripId))
+          && isTripParticipant(get(/databases/$(database)/documents/trips/$(tripId)).data);
+        allow create: if isValidId(commentId) && isVerifiedUser()
+          && exists(/databases/$(database)/documents/trips/$(tripId))
+          && isTripParticipant(get(/databases/$(database)/documents/trips/$(tripId)).data)
+          && isValidComment(incoming())
+          && incoming().authorUid == request.auth.uid
+          && incoming().createdAt == request.time;
+        allow delete: if isValidId(commentId) && isAdmin();
+      }
+
+      match /fines/{fineId} {
+        allow get, list: if isAdmin();
+        allow create: if isValidId(fineId) && isAdmin()
+          && exists(/databases/$(database)/documents/trips/$(tripId))
+          && isValidFine(incoming())
+          && incoming().createdByUid == request.auth.uid
+          && incoming().createdAt == request.time;
+        allow delete: if isValidId(fineId) && isAdmin();
+      }
+
+      match /invoices/{invoiceId} {
+        allow get, list: if isAdmin();
+        allow create: if isValidId(invoiceId) && isAdmin()
+          && exists(/databases/$(database)/documents/trips/$(tripId))
+          && isValidInvoice(incoming())
+          && incoming().createdByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(invoiceId) && isAdmin()
+          && isValidInvoice(incoming())
+          && incoming().createdByUid == existing().createdByUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['amountCents', 'status', 'reference', 'updatedAt']);
+        allow delete: if isValidId(invoiceId) && isAdmin();
+      }
+
+      match /documents/{docId} {
+        allow get, list: if exists(/databases/$(database)/documents/trips/$(tripId))
+          && isTripParticipant(get(/databases/$(database)/documents/trips/$(tripId)).data);
+        allow create: if isValidId(docId) && isVerifiedUser()
+          && exists(/databases/$(database)/documents/trips/$(tripId))
+          && isTripParticipant(get(/databases/$(database)/documents/trips/$(tripId)).data)
+          && isValidDocument(incoming())
+          && incoming().authorUid == request.auth.uid
+          && incoming().createdAt == request.time;
+        allow delete: if isValidId(docId) && isAdmin();
+      }
+
+      match /signatures/{sigId} {
+        allow get, list: if exists(/databases/$(database)/documents/trips/$(tripId))
+          && isTripParticipant(get(/databases/$(database)/documents/trips/$(tripId)).data);
+        allow create: if isValidId(sigId) && isVerifiedUser()
+          && exists(/databases/$(database)/documents/trips/$(tripId))
+          && isTripParticipant(get(/databases/$(database)/documents/trips/$(tripId)).data)
+          && isValidSignature(incoming())
+          && incoming().authorUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(sigId) && isAdmin()
+          && isValidSignature(incoming())
+          && incoming().authorUid == existing().authorUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['street', 'houseNumber', 'postcode', 'placeName', 'updatedAt']);
+        allow delete: if isValidId(sigId) && isAdmin();
+      }
+    }
+
+    match /driverLocations/{driverKey} {
+      allow get: if isValidId(driverKey) && (
+        isAdmin() || (
+          isVerifiedUser() && (
+            existing().driverUid == request.auth.uid ||
+            (hasActiveDriverProfile() && existing().driverNameNorm == userDriverNorm())
+          )
+        )
+      );
+      allow list: if isAdmin() || (
+        isVerifiedUser() && (
+          resource.data.driverUid == request.auth.uid ||
+          (hasActiveDriverProfile() && resource.data.driverNameNorm == userDriverNorm())
+        )
+      );
+      allow create: if isValidId(driverKey) && isVerifiedUser()
+        && isValidDriverLocation(incoming())
+        && incoming().driverUid == request.auth.uid
+        && incoming().serverUpdatedAt == request.time;
+      allow update: if isValidId(driverKey) && isVerifiedUser()
+        && isValidDriverLocation(incoming())
+        && (isAdmin() || existing().driverUid == request.auth.uid || (hasActiveDriverProfile() && existing().driverNameNorm == userDriverNorm()))
+        && (isAdmin() || incoming().driverUid == request.auth.uid)
+        && incoming().serverUpdatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'driverName', 'driverNameNorm', 'driverUid', 'latitude', 'longitude',
+          'accuracyMeters', 'speedKmh', 'updatedAt', 'serverUpdatedAt'
+        ]);
+      allow delete: if isValidId(driverKey) && isAdmin();
+    }
+
+    match /routePoints/{pointId} {
+      allow get: if isValidId(pointId) && (isAdmin() || (isVerifiedUser() && existing().driverUid == request.auth.uid));
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.driverUid == request.auth.uid);
+      allow create: if isValidId(pointId) && isVerifiedUser()
+        && isValidRoutePoint(incoming())
+        && incoming().driverUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow delete: if isValidId(pointId) && isAdmin();
+    }
+  }
+}

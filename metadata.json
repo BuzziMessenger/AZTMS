@@ -1,0 +1,6 @@
+{
+  "name": "AZexpress Transport TMS",
+  "description": "Centraal Transport Management Systeem voor rittenbeheer, live chauffeur-locaties, gereden routes, klant-handtekeningen en facturatie.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

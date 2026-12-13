@@ -1,0 +1,328 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile linking a Google account to a role and active driver name.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 160 },
+        "role": { "type": "string", "enum": ["driver"] },
+        "driverName": { "type": "string", "maxLength": 80 },
+        "driverNameNorm": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "role", "driverName", "driverNameNorm", "createdAt", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Authorized employer/admin user record.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "createdAt"]
+    },
+    "DriverDirectoryEntry": {
+      "title": "DriverDirectoryEntry",
+      "description": "Non-PII fleet driver entry (display name and default plate).",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "normalizedName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "plate": { "type": "string", "maxLength": 24 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "normalizedName", "plate", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "DriverContact": {
+      "title": "DriverContact",
+      "description": "Employer-only private driver contact record (phone number).",
+      "type": "object",
+      "properties": {
+        "driverName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "normalizedName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["driverName", "normalizedName", "phone", "updatedAt"]
+    },
+    "FleetPlate": {
+      "title": "FleetPlate",
+      "description": "Vehicle license plate registered in the fleet.",
+      "type": "object",
+      "properties": {
+        "plate": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["plate", "createdByUid", "createdAt"]
+    },
+    "FleetClient": {
+      "title": "FleetClient",
+      "description": "Client / shipper organization name.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "createdByUid", "createdAt"]
+    },
+    "Trip": {
+      "title": "Trip",
+      "description": "Core transport trip record.",
+      "type": "object",
+      "properties": {
+        "tripNumber": { "type": "integer" },
+        "tripDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "driver": { "type": "string", "maxLength": 80 },
+        "driverNameNorm": { "type": "string", "maxLength": 80 },
+        "assignedDriver": { "type": "string", "maxLength": 80 },
+        "assignedDriverNorm": { "type": "string", "maxLength": 80 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "plate": { "type": "string", "maxLength": 24 },
+        "plateConfirmed": { "type": "boolean" },
+        "plateConfirmedBy": { "type": "string", "maxLength": 80 },
+        "plateConfirmedAt": { "type": "string", "maxLength": 40 },
+        "client": { "type": "string", "maxLength": 100 },
+        "contactName": { "type": "string", "maxLength": 100 },
+        "contactPhone": { "type": "string", "maxLength": 40 },
+        "startedAt": { "type": "string", "maxLength": 40 },
+        "completedAt": { "type": "string", "maxLength": 40 },
+        "completedBy": { "type": "string", "maxLength": 80 },
+        "locationLat": { "type": "number" },
+        "locationLng": { "type": "number" },
+        "locationAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "tripNumber",
+        "tripDate",
+        "driver",
+        "driverNameNorm",
+        "assignedDriver",
+        "assignedDriverNorm",
+        "createdByUid",
+        "plate",
+        "plateConfirmed",
+        "plateConfirmedBy",
+        "plateConfirmedAt",
+        "client",
+        "contactName",
+        "contactPhone",
+        "startedAt",
+        "completedAt",
+        "completedBy",
+        "locationAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TripStop": {
+      "title": "TripStop",
+      "description": "Delivery or pickup stop within a trip.",
+      "type": "object",
+      "properties": {
+        "place": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "note": { "type": "string", "maxLength": 300 },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["place", "note", "authorName", "authorUid", "createdAt"]
+    },
+    "TripComment": {
+      "title": "TripComment",
+      "description": "Remark posted on a trip.",
+      "type": "object",
+      "properties": {
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorName", "authorUid", "text", "createdAt"]
+    },
+    "TripFine": {
+      "title": "TripFine",
+      "description": "Employer-only fine attached to a trip.",
+      "type": "object",
+      "properties": {
+        "description": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "amountCents": { "type": "integer" },
+        "fineDate": { "type": "string", "maxLength": 10 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["description", "amountCents", "fineDate", "createdByUid", "createdAt"]
+    },
+    "TripInvoice": {
+      "title": "TripInvoice",
+      "description": "Employer-only invoice attached to a trip.",
+      "type": "object",
+      "properties": {
+        "amountCents": { "type": "integer" },
+        "status": { "type": "string", "enum": ["open", "verstuurd", "betaald"] },
+        "reference": { "type": "string", "maxLength": 120 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["amountCents", "status", "reference", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "TripDocument": {
+      "title": "TripDocument",
+      "description": "Photo or consignment note attached to a trip.",
+      "type": "object",
+      "properties": {
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "contentType": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "sizeBytes": { "type": "integer" },
+        "dataUrl": { "type": "string", "minLength": 1, "maxLength": 750000 },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fileName", "contentType", "sizeBytes", "dataUrl", "authorName", "authorUid", "createdAt"]
+    },
+    "CustomerSignature": {
+      "title": "CustomerSignature",
+      "description": "Customer proof-of-delivery signature with timestamp, optional address, and GPS location.",
+      "type": "object",
+      "properties": {
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "note": { "type": "string", "maxLength": 300 },
+        "placeName": { "type": "string", "maxLength": 100 },
+        "street": { "type": "string", "maxLength": 120 },
+        "houseNumber": { "type": "string", "maxLength": 24 },
+        "postcode": { "type": "string", "maxLength": 24 },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "accuracyMeters": { "type": "number" },
+        "imageDataUrl": { "type": "string", "minLength": 1, "maxLength": 120000 },
+        "signedAt": { "type": "string", "maxLength": 40 },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "customerName",
+        "note",
+        "placeName",
+        "street",
+        "houseNumber",
+        "postcode",
+        "imageDataUrl",
+        "signedAt",
+        "authorName",
+        "authorUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DriverLocation": {
+      "title": "DriverLocation",
+      "description": "Latest shared GPS position for a driver.",
+      "type": "object",
+      "properties": {
+        "driverName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "driverNameNorm": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "driverUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "accuracyMeters": { "type": "number" },
+        "speedKmh": { "type": "number" },
+        "updatedAt": { "type": "string", "maxLength": 40 },
+        "serverUpdatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["driverName", "driverNameNorm", "driverUid", "latitude", "longitude", "updatedAt", "serverUpdatedAt"]
+    },
+    "RoutePoint": {
+      "title": "RoutePoint",
+      "description": "Historical GPS breadcrumb recorded for route playback.",
+      "type": "object",
+      "properties": {
+        "driverName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "driverNameNorm": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "driverUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "tripDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "accuracyMeters": { "type": "number" },
+        "speedKmh": { "type": "number" },
+        "recordedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["driverName", "driverNameNorm", "driverUid", "tripDate", "latitude", "longitude", "recordedAt", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Authenticated user profile and active driver name."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Admin/employer privilege records."
+    },
+    "/drivers/{driverId}": {
+      "schema": { "$ref": "#/entities/DriverDirectoryEntry" },
+      "description": "Non-PII fleet driver directory."
+    },
+    "/driverContacts/{driverId}": {
+      "schema": { "$ref": "#/entities/DriverContact" },
+      "description": "Employer-only driver phone numbers."
+    },
+    "/plates/{plateId}": {
+      "schema": { "$ref": "#/entities/FleetPlate" },
+      "description": "Fleet vehicle license plates."
+    },
+    "/clients/{clientId}": {
+      "schema": { "$ref": "#/entities/FleetClient" },
+      "description": "Fleet client names."
+    },
+    "/trips/{tripId}": {
+      "schema": { "$ref": "#/entities/Trip" },
+      "description": "Transport trips."
+    },
+    "/trips/{tripId}/stops/{stopId}": {
+      "schema": { "$ref": "#/entities/TripStop" },
+      "description": "Stops on a trip."
+    },
+    "/trips/{tripId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/TripComment" },
+      "description": "Remarks on a trip."
+    },
+    "/trips/{tripId}/fines/{fineId}": {
+      "schema": { "$ref": "#/entities/TripFine" },
+      "description": "Employer-only fines on a trip."
+    },
+    "/trips/{tripId}/invoices/{invoiceId}": {
+      "schema": { "$ref": "#/entities/TripInvoice" },
+      "description": "Employer-only invoice on a trip."
+    },
+    "/trips/{tripId}/documents/{docId}": {
+      "schema": { "$ref": "#/entities/TripDocument" },
+      "description": "Photos and consignment notes attached to a trip."
+    },
+    "/trips/{tripId}/signatures/{sigId}": {
+      "schema": { "$ref": "#/entities/CustomerSignature" },
+      "description": "Customer signatures captured on delivery."
+    },
+    "/driverLocations/{driverKey}": {
+      "schema": { "$ref": "#/entities/DriverLocation" },
+      "description": "Latest live GPS location per driver."
+    },
+    "/routePoints/{pointId}": {
+      "schema": { "$ref": "#/entities/RoutePoint" },
+      "description": "Historical GPS points for route history."
+    }
+  }
+}
