@@ -1,0 +1,17 @@
+AZTMS FIX - INSTRUCTIES (2 minuten)
+
+1. Ga naar github.com/BuzziMessenger/AZTMS
+2. Klik op "Add file" > "Upload files"
+3. Sleep ALLE bestanden uit deze zip erin, in dezelfde mappenstructuur:
+   - .github/workflows/deploy.yml  -> vervangt oude workflow
+   - vite.config.ts -> vervangt oude
+   - src/lib/firebase.ts -> nieuw
+   - src/lib/api-shim.ts -> nieuw
+4. Verwijder als er nog een static.yml in .github/workflows staat
+5. Open src/main.tsx en zet als ALLEREERSTE regel bovenaan:
+   import "./lib/api-shim";
+6. Check package.json: moet "firebase": "^11.0.0" bevatten bij dependencies
+7. Commit: klik op "Commit changes"
+8. Wacht tot Actions groen is, daarna Ctrl+Shift+R op buzzimessenger.github.io/AZTMS/
+
+Als er nog een fout komt, stuur screenshot van Actions > build log.
