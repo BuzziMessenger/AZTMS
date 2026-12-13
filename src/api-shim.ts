@@ -2,8 +2,6 @@ import { collection, doc, getDoc, getDocs, setDoc, serverTimestamp } from "fireb
 import { db } from "./firebase";
 
 const originalFetch = window.fetch.bind(window);
-
-// Werkgeverswachtwoord
 const EMPLOYER_PASSWORD = "AZexpress2027";
 
 function jsonResponse(data: unknown): Response {
@@ -13,8 +11,61 @@ function jsonResponse(data: unknown): Response {
   });
 }
 
+// Alle lijsten die de app ooit kan opvragen, altijd aanwezig als lege array
+// zodat .filter / .map / .length nooit meer crasht
+const EMPTY_LISTS = {
+  trips: [],
+  rides: [],
+  ritten: [],
+  orders: [],
+  opdrachten: [],
+  drivers: [],
+  chauffeurs: [],
+  clients: [],
+  opdrachtgevers: [],
+  klanten: [],
+  users: [],
+  items: [],
+  list: [],
+  results: [],
+  notifications: [],
+  messages: [],
+  vehicles: [],
+  voertuigen: [],
+  locations: [],
+};
+
 function wrap(value: unknown) {
-  return { value, data: value, success: true, ok: true };
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    const obj = value as Record<string, unknown>;
+    return {
+      ...EMPTY_LISTS,
+      ...obj,
+      value: obj,
+      data: obj,
+      success: true,
+      ok: true,
+    };
+  }
+  // Als het een lijst is, stop hem dan in ALLE lijst-velden
+  // zodat trips.filter, rides.filter, etc. allemaal werken
+  const arr = Array.isArray(value) ? value : [];
+  return {
+    ...EMPTY_LISTS,
+    trips: arr,
+    rides: arr,
+    ritten: arr,
+    orders: arr,
+    drivers: arr,
+    clients: arr,
+    items: arr,
+    list: arr,
+    results: arr,
+    value: arr,
+    data: arr,
+    success: true,
+    ok: true,
+  };
 }
 
 async function handleApi(url: string, init?: RequestInit): Promise<Response | null> {
@@ -26,7 +77,7 @@ async function handleApi(url: string, init?: RequestInit): Promise<Response | nu
     // geen JSON body
   }
 
-  // --- INLOGGEN WERKGEVER: POST /api/auth/employer ---
+  // --- WERKGEVER ---
   if (url.includes("/api/auth/employer")) {
     const password =
       (body.password as string) ||
@@ -34,13 +85,9 @@ async function handleApi(url: string, init?: RequestInit): Promise<Response | nu
       (body.pass as string) ||
       (body.code as string) ||
       "";
-
-    // Verkeerd wachtwoord -> niet inloggen
     if (password !== EMPLOYER_PASSWORD) {
       return jsonResponse(wrap({ ok: false, success: false, error: "Onjuist wachtwoord" }));
     }
-
-    // Wachtwoord klopt -> werkgever automatisch aanmaken als hij nog niet bestaat
     try {
       const ref = doc(db, "settings", "employer");
       const snap = await getDoc(ref);
@@ -52,28 +99,29 @@ async function handleApi(url: string, init?: RequestInit): Promise<Response | nu
           createdAt: serverTimestamp(),
         });
       }
-      return jsonResponse(
-        wrap({
-          ok: true,
-          success: true,
-          employer: { employerName: "AZexpress", configured: true },
-          token: "employer-token",
-        })
-      );
     } catch {
-      // Firestore even niet bereikbaar, maar wachtwoord klopt dus toch doorlaten
-      return jsonResponse(
-        wrap({
-          ok: true,
-          success: true,
-          employer: { employerName: "AZexpress", configured: true },
-          token: "employer-token",
-        })
-      );
+      // toch doorlaten
     }
+    return jsonResponse(
+      wrap({
+        ok: true,
+        success: true,
+        configured: true,
+        hasPassword: true,
+        employerName: "AZexpress",
+        name: "AZexpress",
+        role: "employer",
+        userType: "employer",
+        type: "employer",
+        status: "configured",
+        employer: { employerName: "AZexpress", configured: true, role: "employer" },
+        user: { name: "AZexpress", role: "employer" },
+        token: "employer-token",
+      })
+    );
   }
 
-  // --- INLOGGEN CHAUFFEUR: POST /api/auth/driver ---
+  // --- CHAUFFEUR ---
   if (url.includes("/api/auth/driver")) {
     const rawName =
       (body.driverName as string) ||
@@ -85,21 +133,30 @@ async function handleApi(url: string, init?: RequestInit): Promise<Response | nu
     if (!name) {
       return jsonResponse(wrap({ ok: false, success: false, error: "Voer een naam in" }));
     }
-
     try {
       const snap = await getDocs(collection(db, "drivers"));
       const found = snap.docs.find((d) => {
         const data = d.data() as Record<string, unknown>;
         return ((data.name as string) || d.id).toLowerCase() === name.toLowerCase();
       });
-
       if (found) {
+        const driverData = { id: found.id, ...found.data() } as Record<string, unknown>;
         return jsonResponse(
-          wrap({ ok: true, success: true, driver: { id: found.id, ...found.data() }, token: "demo-token" })
+          wrap({
+            ok: true,
+            success: true,
+            name: driverData.name,
+            driverName: driverData.name,
+            role: "driver",
+            userType: "driver",
+            type: "driver",
+            status: "active",
+            driver: { ...driverData, role: "driver" },
+            user: { ...driverData, role: "driver" },
+            token: "demo-token",
+          })
         );
       }
-
-      // Bestaat nog niet -> automatisch aanmaken
       const newDriver = {
         name,
         createdAt: serverTimestamp(),
@@ -109,26 +166,56 @@ async function handleApi(url: string, init?: RequestInit): Promise<Response | nu
         phone: body.phone || null,
       };
       await setDoc(doc(db, "drivers", name), newDriver);
-
       return jsonResponse(
-        wrap({ ok: true, success: true, isNew: true, driver: { id: name, ...newDriver }, token: "demo-token" })
+        wrap({
+          ok: true,
+          success: true,
+          isNew: true,
+          name,
+          driverName: name,
+          role: "driver",
+          userType: "driver",
+          type: "driver",
+          status: "active",
+          driver: { id: name, ...newDriver, role: "driver" },
+          user: { id: name, name, role: "driver" },
+          token: "demo-token",
+        })
       );
     } catch {
       return jsonResponse(
-        wrap({ ok: true, success: true, driver: { id: name, name }, token: "demo-token" })
+        wrap({
+          ok: true,
+          success: true,
+          name,
+          driverName: name,
+          role: "driver",
+          userType: "driver",
+          type: "driver",
+          status: "active",
+          driver: { id: name, name, role: "driver" },
+          user: { id: name, name, role: "driver" },
+          token: "demo-token",
+        })
       );
     }
   }
 
-  // --- GET /api/auth/employer-status ---
-  // Nu altijd configured: true, want het wachtwoord staat vast
+  // --- EMPLOYER STATUS ---
   if (url.includes("/api/auth/employer-status")) {
     return jsonResponse(
-      wrap({ configured: true, hasPassword: true, employerName: "AZexpress" })
+      wrap({
+        configured: true,
+        hasPassword: true,
+        employerName: "AZexpress",
+        name: "AZexpress",
+        role: "employer",
+        status: "configured",
+      })
     );
   }
 
-  // --- GET /api/fleet/driver-names ---
+  // --- DRIVER NAMES ---
   if (url.includes("/api/fleet/driver-names")) {
     try {
       const snap = await getDocs(collection(db, "drivers"));
@@ -142,7 +229,7 @@ async function handleApi(url: string, init?: RequestInit): Promise<Response | nu
     }
   }
 
-  // --- GET /api/fleet/client-names ---
+  // --- CLIENT NAMES ---
   if (url.includes("/api/fleet/client-names")) {
     try {
       const snap = await getDocs(collection(db, "clients"));
@@ -151,6 +238,18 @@ async function handleApi(url: string, init?: RequestInit): Promise<Response | nu
         return (data.name as string) || d.id;
       });
       return jsonResponse(wrap(names));
+    } catch {
+      return jsonResponse(wrap([]));
+    }
+  }
+
+  // --- TRIPS / RITTEN / ORDERS ---
+  // Als de app ritten ophaalt, geef dan echte ritten uit Firestore terug
+  if (url.includes("/api/trips") || url.includes("/api/rides") || url.includes("/api/ritten") || url.includes("/api/orders")) {
+    try {
+      const snap = await getDocs(collection(db, "trips"));
+      const trips = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      return jsonResponse(wrap(trips));
     } catch {
       return jsonResponse(wrap([]));
     }
