@@ -32,11 +32,17 @@ export function setApiToken(token: string | null): void {
   activeToken = token;
 }
 
-// Vaste werkgeverswachtwoord zoals jij wilt
 const EMPLOYER_PASSWORD = 'AZexpress2027';
 const EMPLOYER_TOKEN = 'employer-token';
 
-// Helpers
+function safeTrim(v: unknown): string {
+  return typeof v === 'string' ? v.trim() : '';
+}
+
+function safeString(v: unknown): string {
+  return typeof v === 'string' ? v : '';
+}
+
 function tripRef(tripId: string) {
   return doc(db, 'trips', tripId);
 }
@@ -55,8 +61,6 @@ function newId(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
 }
 
-// --- AUTH ---
-
 export async function getEmployerAuthStatus(): Promise<{ configured: boolean }> {
   return { configured: true };
 }
@@ -72,7 +76,7 @@ export async function setupEmployerPassword(_password: string): Promise<{ token:
 }
 
 export async function loginEmployerWithPassword(password: string): Promise<{ token: string; role: 'werkgever'; name: string }> {
-  if (password !== EMPLOYER_PASSWORD) throw new Error('Onjuist wachtwoord');
+  if (safeTrim(password) !== EMPLOYER_PASSWORD) throw new Error('Onjuist wachtwoord');
   await setDoc(
     doc(db, 'settings', 'employer'),
     { employerName: 'AZexpress', configured: true, hasPassword: true, updatedAt: new Date().toISOString() },
@@ -82,12 +86,11 @@ export async function loginEmployerWithPassword(password: string): Promise<{ tok
 }
 
 export async function loginDriverByName(name: string): Promise<{ token: string; role: 'chauffeur'; name: string }> {
-  const clean = name.trim();
+  const clean = safeTrim(name);
   if (!clean) throw new Error('Voer een naam in');
   const ref = doc(db, 'drivers', clean);
   const snap = await getDoc(ref);
   if (!snap.exists()) {
-    // Chauffeur bestaat nog niet -> automatisch aanmaken
     await setDoc(ref, {
       name: clean,
       active: true,
@@ -102,24 +105,25 @@ export async function loginCustomerWithCode(
   clientName: string,
   accessCode: string
 ): Promise<{ token: string; role: 'klant'; name: string }> {
-  const snap = await getDoc(doc(db, 'clients', clientName.trim()));
+  const cleanName = safeTrim(clientName);
+  const cleanCode = safeTrim(accessCode);
+  if (!cleanName) throw new Error('Voer een opdrachtgever in');
+  const snap = await getDoc(doc(db, 'clients', cleanName));
   if (!snap.exists()) throw new Error('Opdrachtgever niet gevonden');
   const data = snap.data() as Record<string, unknown>;
-  if (!data.accessCode || data.accessCode !== accessCode) throw new Error('Onjuiste toegangscode');
-  return { token: `customer-${clientName}`, role: 'klant', name: clientName };
+  if (!data.accessCode || data.accessCode !== cleanCode) throw new Error('Onjuiste toegangscode');
+  return { token: `customer-${cleanName}`, role: 'klant', name: cleanName };
 }
 
 export async function listLoginDriverNames(): Promise<string[]> {
   const snap = await getDocs(collection(db, 'drivers'));
-  return snap.docs.map((d) => ((d.data() as Record<string, unknown>).name as string) || d.id).sort();
+  return snap.docs.map((d) => safeString((d.data() as Record<string, unknown>).name) || d.id).sort();
 }
 
 export async function listLoginClientNames(): Promise<string[]> {
   const snap = await getDocs(collection(db, 'clients'));
-  return snap.docs.map((d) => ((d.data() as Record<string, unknown>).name as string) || d.id).sort();
+  return snap.docs.map((d) => safeString((d.data() as Record<string, unknown>).name) || d.id).sort();
 }
-
-// --- FLEET / HINTS ---
 
 export async function fetchFleetHints(_isAdmin?: boolean): Promise<FleetHints> {
   const [driversSnap, clientsSnap, platesSnap] = await Promise.all([
@@ -127,19 +131,26 @@ export async function fetchFleetHints(_isAdmin?: boolean): Promise<FleetHints> {
     getDocs(collection(db, 'clients')),
     getDocs(collection(db, 'plates')),
   ]);
-  const driverNames = driversSnap.docs.map((d) => ((d.data() as Record<string, unknown>).name as string) || d.id);
-  const clientNames = clientsSnap.docs.map((d) => ((d.data() as Record<string, unknown>).name as string) || d.id);
-  const plates = platesSnap.docs.map((d) => ((d.data() as Record<string, unknown>).plate as string) || d.id);
+  const driverNames = driversSnap.docs.map((d) => safeString((d.data() as Record<string, unknown>).name) || d.id);
+  const clientNames = clientsSnap.docs.map((d) => safeString((d.data() as Record<string, unknown>).name) || d.id);
+  const plates = platesSnap.docs.map((d) => safeString((d.data() as Record<string, unknown>).plate) || d.id);
   return {
     driverNames,
     clientNames,
     plates,
     drivers: driverNames,
     clients: clientNames,
+    driverName: '',
+    clientName: '',
+    plate: '',
+    lastDriver: '',
+    lastClient: '',
+    lastPlate: '',
+    defaultDriver: '',
+    defaultClient: '',
+    defaultPlate: '',
   } as unknown as FleetHints;
 }
-
-// --- TRIPS ---
 
 export async function listTrips(_isAdmin?: boolean, _driverName?: string): Promise<Trip[]> {
   const snap = await getDocs(collection(db, 'trips'));
@@ -148,8 +159,8 @@ export async function listTrips(_isAdmin?: boolean, _driverName?: string): Promi
     trips = trips.filter((t) => (t as unknown as Record<string, unknown>).driver === _driverName);
   }
   return trips.sort((a, b) => {
-    const an = (a as unknown as Record<string, unknown>).tripNumber as number || 0;
-    const bn = (b as unknown as Record<string, unknown>).tripNumber as number || 0;
+    const an = ((a as unknown as Record<string, unknown>).tripNumber as number) || 0;
+    const bn = ((b as unknown as Record<string, unknown>).tripNumber as number) || 0;
     return bn - an;
   });
 }
@@ -186,6 +197,12 @@ export async function createTrip(input: {
   const now = new Date().toISOString();
   const tripData: Record<string, unknown> = {
     ...input,
+    driver: safeTrim(input.driver),
+    plate: safeTrim(input.plate),
+    client: safeTrim(input.client),
+    contactName: safeString(input.contactName),
+    contactPhone: safeString(input.contactPhone),
+    tripDate: safeString(input.tripDate),
     tripNumber,
     status: 'open',
     stops: [],
@@ -206,10 +223,9 @@ export async function createTrip(input: {
     updatedAt: now,
   };
   const ref = await addDoc(collection(db, 'trips'), tripData);
-  // Zorg dat chauffeur, opdrachtgever en kenteken ook bestaan voor de hints
-  if (input.driver) await setDoc(doc(db, 'drivers', input.driver), { name: input.driver, active: true }, { merge: true });
-  if (input.client) await setDoc(doc(db, 'clients', input.client), { name: input.client }, { merge: true });
-  if (input.plate) await setDoc(doc(db, 'plates', input.plate), { plate: input.plate }, { merge: true });
+  if (tripData.driver) await setDoc(doc(db, 'drivers', tripData.driver as string), { name: tripData.driver, active: true }, { merge: true });
+  if (tripData.client) await setDoc(doc(db, 'clients', tripData.client as string), { name: tripData.client }, { merge: true });
+  if (tripData.plate) await setDoc(doc(db, 'plates', tripData.plate as string), { plate: tripData.plate }, { merge: true });
   return { id: ref.id, ...tripData } as unknown as Trip;
 }
 
@@ -217,21 +233,22 @@ export async function updateTripDetails(
   tripId: string,
   data: { tripNumber: number; driver: string; plate: string }
 ): Promise<void> {
-  await updateTrip(tripId, data);
+  await updateTrip(tripId, { tripNumber: data.tripNumber, driver: safeTrim(data.driver), plate: safeTrim(data.plate) });
 }
 
 export async function updateTripClient(
   tripId: string,
   data: { client: string; contactName?: string; contactPhone?: string }
 ): Promise<void> {
-  await updateTrip(tripId, data);
-  if (data.client) await setDoc(doc(db, 'clients', data.client), { name: data.client }, { merge: true });
+  await updateTrip(tripId, { client: safeTrim(data.client), contactName: safeString(data.contactName), contactPhone: safeString(data.contactPhone) });
+  if (safeTrim(data.client)) await setDoc(doc(db, 'clients', safeTrim(data.client)), { name: safeTrim(data.client) }, { merge: true });
 }
 
 export async function confirmTripPlate(tripId: string, plate: string, _authorName?: string): Promise<string> {
   const now = new Date().toISOString();
-  await updateTrip(tripId, { plate, plateConfirmedAt: now });
-  if (plate) await setDoc(doc(db, 'plates', plate), { plate }, { merge: true });
+  const cleanPlate = safeTrim(plate);
+  await updateTrip(tripId, { plate: cleanPlate, plateConfirmedAt: now });
+  if (cleanPlate) await setDoc(doc(db, 'plates', cleanPlate), { plate: cleanPlate }, { merge: true });
   return now;
 }
 
@@ -241,8 +258,8 @@ export async function startTrip(
 ): Promise<{ startedAt: string; plateConfirmedAt: string; pausedAt: string; pausedBy: string; pausedTotalMs: number }> {
   const trip = await getTripDoc(tripId);
   const startedAt = new Date().toISOString();
-  const plateConfirmedAt = (trip.plateConfirmedAt as string) || startedAt;
-  await updateTrip(tripId, { ...data, startedAt, plateConfirmedAt, status: 'started' });
+  const plateConfirmedAt = safeString(trip.plateConfirmedAt) || startedAt;
+  await updateTrip(tripId, { ...data, plate: safeTrim(data.plate) || safeString(trip.plate), startedAt, plateConfirmedAt, status: 'started' });
   return { startedAt, plateConfirmedAt, pausedAt: '', pausedBy: '', pausedTotalMs: 0 };
 }
 
@@ -252,7 +269,7 @@ export async function setTripPaused(
 ): Promise<{ startedAt: string; pausedAt: string; pausedBy: string; pausedTotalMs: number }> {
   const trip = await getTripDoc(tripId);
   const now = new Date().toISOString();
-  const startedAt = (trip.startedAt as string) || now;
+  const startedAt = safeString(trip.startedAt) || now;
   let pausedTotalMs = (trip.pausedTotalMs as number) || 0;
   let pausedAt = '';
   if (paused) {
@@ -319,16 +336,16 @@ export async function setTripCompleted(
   return {
     completedAt,
     completedBy: '',
-    startedAt: (trip.startedAt as string) || '',
-    pausedAt: (trip.pausedAt as string) || '',
-    pausedBy: (trip.pausedBy as string) || '',
+    startedAt: safeString(trip.startedAt),
+    pausedAt: safeString(trip.pausedAt),
+    pausedBy: safeString(trip.pausedBy),
     pausedTotalMs: (trip.pausedTotalMs as number) || 0,
   };
 }
 
 export async function fetchTripLiveTracking(tripId: string): Promise<TripLiveTracking> {
   const trip = await getTripDoc(tripId);
-  const driver = trip.driver as string;
+  const driver = safeString(trip.driver);
   if (!driver) return { points: [], locations: [] } as unknown as TripLiveTracking;
   const snap = await getDoc(doc(db, 'driver_locations', driver));
   if (!snap.exists()) return { points: [], locations: [] } as unknown as TripLiveTracking;
@@ -345,19 +362,17 @@ export async function fetchTripLiveTracking(tripId: string): Promise<TripLiveTra
 }
 
 export async function updateTripDate(tripId: string, tripDate: string): Promise<void> {
-  await updateTrip(tripId, { tripDate });
+  await updateTrip(tripId, { tripDate: safeString(tripDate) });
 }
 
 export async function deleteTrip(tripId: string): Promise<void> {
   await deleteDoc(tripRef(tripId));
 }
 
-// --- STOPS / COMMENTS / FINES ---
-
 export async function addStop(tripId: string, place: string, note: string, _authorName?: string): Promise<Stop> {
   const trip = await getTripDoc(tripId);
   const stops = (trip.stops as Stop[]) || [];
-  const stop: Stop = { id: newId(), place, note, createdAt: new Date().toISOString() } as Stop;
+  const stop: Stop = { id: newId(), place: safeString(place), note: safeString(note), createdAt: new Date().toISOString() } as Stop;
   await updateTrip(tripId, { stops: [...stops, stop] });
   return stop;
 }
@@ -371,7 +386,7 @@ export async function deleteStop(tripId: string, stopId: string): Promise<void> 
 export async function addComment(tripId: string, text: string, _authorName?: string): Promise<TripComment> {
   const trip = await getTripDoc(tripId);
   const comments = (trip.comments as TripComment[]) || [];
-  const comment: TripComment = { id: newId(), text, createdAt: new Date().toISOString() } as TripComment;
+  const comment: TripComment = { id: newId(), text: safeString(text), createdAt: new Date().toISOString() } as TripComment;
   await updateTrip(tripId, { comments: [...comments, comment] });
   return comment;
 }
@@ -390,7 +405,7 @@ export async function addFine(
 ): Promise<Fine> {
   const trip = await getTripDoc(tripId);
   const fines = (trip.fines as Fine[]) || [];
-  const fine: Fine = { id: newId(), description, amountCents, fineDate } as Fine;
+  const fine: Fine = { id: newId(), description: safeString(description), amountCents, fineDate: safeString(fineDate) } as Fine;
   await updateTrip(tripId, { fines: [...fines, fine] });
   return fine;
 }
@@ -400,8 +415,6 @@ export async function deleteFine(tripId: string, fineId: string): Promise<void> 
   const fines = ((trip.fines as Fine[]) || []).filter((f) => f.id !== fineId);
   await updateTrip(tripId, { fines });
 }
-
-// --- INVOICE ---
 
 export async function setInvoice(
   tripId: string,
@@ -418,7 +431,7 @@ export async function setInvoice(
   const invoice: Invoice = {
     amountCents,
     status,
-    reference,
+    reference: safeString(reference),
     vatPercent: extra?.vatPercent ?? 21,
     customerEmail: extra?.customerEmail ?? '',
     invoiceNote: extra?.invoiceNote ?? '',
@@ -427,8 +440,6 @@ export async function setInvoice(
   await updateTrip(tripId, { invoice });
   return invoice;
 }
-
-// --- DOCUMENTS / SIGNATURES ---
 
 async function fileToSafeDataUrl(file: File): Promise<string> {
   if (file.type === 'image/svg+xml' || file.type === 'text/html') {
@@ -514,6 +525,8 @@ export async function addSignature(
   const signature: CustomerSignature = {
     id: newId(),
     ...input,
+    customerName: safeString(input.customerName),
+    note: safeString(input.note),
     createdAt: new Date().toISOString(),
   } as unknown as CustomerSignature;
   await updateTrip(tripId, { signatures: [...signatures, signature] });
@@ -540,10 +553,10 @@ export async function resolveSignatureAddress(
   const sig = ((trip.signatures as CustomerSignature[]) || []).find((s) => s.id === sigId);
   const s = sig as unknown as Record<string, unknown> | undefined;
   return {
-    street: (s?.street as string) || '',
-    houseNumber: (s?.houseNumber as string) || '',
-    postcode: (s?.postcode as string) || '',
-    placeName: (s?.placeName as string) || '',
+    street: safeString(s?.street),
+    houseNumber: safeString(s?.houseNumber),
+    postcode: safeString(s?.postcode),
+    placeName: safeString(s?.placeName),
   };
 }
 
@@ -553,8 +566,6 @@ export async function deleteSignature(tripId: string, sigId: string): Promise<vo
   await updateTrip(tripId, { signatures });
 }
 
-// --- LOCATIONS / GPS ---
-
 export async function shareDriverLocation(input: {
   driverName: string;
   latitude: number;
@@ -563,10 +574,12 @@ export async function shareDriverLocation(input: {
   speedKmh: number | null;
   activeTripId?: string | null;
 }): Promise<void> {
-  await setDoc(doc(db, 'driver_locations', input.driverName), {
-    driverName: input.driverName,
-    name: input.driverName,
-    driver: input.driverName,
+  const cleanName = safeTrim(input.driverName);
+  if (!cleanName) return;
+  await setDoc(doc(db, 'driver_locations', cleanName), {
+    driverName: cleanName,
+    name: cleanName,
+    driver: cleanName,
     lat: input.latitude,
     lng: input.longitude,
     latitude: input.latitude,
@@ -579,10 +592,14 @@ export async function shareDriverLocation(input: {
     timestamp: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   });
-  // Ook opslaan als route-punt voor de rit-historie
   await addDoc(collection(db, 'route_points'), {
-    ...input,
-    driver: input.driverName,
+    driverName: cleanName,
+    driver: cleanName,
+    latitude: input.latitude,
+    longitude: input.longitude,
+    accuracyMeters: input.accuracyMeters,
+    speedKmh: input.speedKmh,
+    activeTripId: input.activeTripId ?? null,
     date: new Date().toISOString().slice(0, 10),
     createdAt: new Date().toISOString(),
   });
@@ -597,7 +614,7 @@ export async function listDriverOverview(_drivers?: unknown): Promise<DriverOver
   locSnap.docs.forEach((d) => locMap.set(d.id, d.data() as Record<string, unknown>));
   return driversSnap.docs.map((d) => {
     const driver = d.data() as Record<string, unknown>;
-    const name = (driver.name as string) || d.id;
+    const name = safeString(driver.name) || d.id;
     const loc = locMap.get(name) || {};
     return {
       driverName: name,
@@ -617,27 +634,26 @@ export async function listDriverOverview(_drivers?: unknown): Promise<DriverOver
 }
 
 export async function listTripRoute(driverName: string, tripDate: string): Promise<RoutePoint[]> {
-  const q = query(
-    collection(db, 'route_points'),
-    where('driver', '==', driverName)
-  );
+  const cleanDriver = safeTrim(driverName);
+  if (!cleanDriver) return [];
+  const q = query(collection(db, 'route_points'), where('driver', '==', cleanDriver));
   const snap = await getDocs(q);
   const points = snap.docs.map((d) => ({ id: d.id, ...d.data() })) as RoutePoint[];
   if (tripDate) {
     return points.filter((p) => {
       const rec = p as unknown as Record<string, unknown>;
-      const created = (rec.createdAt as string) || '';
+      const created = safeString(rec.createdAt);
       return created.startsWith(tripDate) || rec.date === tripDate;
     });
   }
   return points;
 }
 
-// --- FLEET MANAGEMENT ---
-
 export async function addManagedDriver(name: string, phone: string, plate: string): Promise<void> {
-  await setDoc(doc(db, 'drivers', name), { name, phone, plate, active: true }, { merge: true });
-  if (plate) await setDoc(doc(db, 'plates', plate), { plate }, { merge: true });
+  const clean = safeTrim(name);
+  if (!clean) return;
+  await setDoc(doc(db, 'drivers', clean), { name: clean, phone: safeString(phone), plate: safeTrim(plate), active: true }, { merge: true });
+  if (safeTrim(plate)) await setDoc(doc(db, 'plates', safeTrim(plate)), { plate: safeTrim(plate) }, { merge: true });
 }
 
 export async function renameManagedDriver(
@@ -646,20 +662,22 @@ export async function renameManagedDriver(
   phone: string,
   plate: string
 ): Promise<number> {
-  const oldSnap = await getDoc(doc(db, 'drivers', oldName));
+  const oldClean = safeTrim(oldName);
+  const newClean = safeTrim(newName);
+  if (!oldClean || !newClean) return 0;
+  const oldSnap = await getDoc(doc(db, 'drivers', oldClean));
   if (oldSnap.exists()) {
-    await setDoc(doc(db, 'drivers', newName), { ...oldSnap.data(), name: newName, phone, plate });
-    await deleteDoc(doc(db, 'drivers', oldName));
+    await setDoc(doc(db, 'drivers', newClean), { ...oldSnap.data(), name: newClean, phone: safeString(phone), plate: safeTrim(plate) });
+    await deleteDoc(doc(db, 'drivers', oldClean));
   } else {
-    await setDoc(doc(db, 'drivers', newName), { name: newName, phone, plate, active: true });
+    await setDoc(doc(db, 'drivers', newClean), { name: newClean, phone: safeString(phone), plate: safeTrim(plate), active: true });
   }
-  // Update ook alle ritten met die chauffeur
   const tripsSnap = await getDocs(collection(db, 'trips'));
   let updated = 0;
   for (const d of tripsSnap.docs) {
     const data = d.data() as Record<string, unknown>;
-    if (data.driver === oldName) {
-      await updateDoc(doc(db, 'trips', d.id), { driver: newName });
+    if (data.driver === oldClean) {
+      await updateDoc(doc(db, 'trips', d.id), { driver: newClean });
       updated++;
     }
   }
@@ -667,21 +685,27 @@ export async function renameManagedDriver(
 }
 
 export async function deleteManagedDriver(name: string): Promise<void> {
-  await deleteDoc(doc(db, 'drivers', name));
+  const clean = safeTrim(name);
+  if (!clean) return;
+  await deleteDoc(doc(db, 'drivers', clean));
 }
 
 export async function ensurePlateExists(plate: string): Promise<void> {
-  if (!plate) return;
-  await setDoc(doc(db, 'plates', plate), { plate }, { merge: true });
+  const clean = safeTrim(plate);
+  if (!clean) return;
+  await setDoc(doc(db, 'plates', clean), { plate: clean }, { merge: true });
 }
 
 export async function deletePlate(plate: string): Promise<void> {
-  await deleteDoc(doc(db, 'plates', plate));
+  const clean = safeTrim(plate);
+  if (!clean) return;
+  await deleteDoc(doc(db, 'plates', clean));
 }
 
 export async function ensureClientExists(name: string): Promise<void> {
-  if (!name) return;
-  await setDoc(doc(db, 'clients', name), { name }, { merge: true });
+  const clean = safeTrim(name);
+  if (!clean) return;
+  await setDoc(doc(db, 'clients', clean), { name: clean }, { merge: true });
 }
 
 export async function setClientAccessCode(input: {
@@ -690,46 +714,47 @@ export async function setClientAccessCode(input: {
   accessCode?: string;
   generateCode?: boolean;
 }): Promise<{ ok: boolean; name: string; email: string; hasAccessCode: boolean; plainAccessCode?: string }> {
-  const code = input.accessCode || (input.generateCode ? Math.random().toString(36).slice(2, 8).toUpperCase() : '');
+  const cleanName = safeTrim(input.name);
+  const code = safeTrim(input.accessCode) || (input.generateCode ? Math.random().toString(36).slice(2, 8).toUpperCase() : '');
   await setDoc(
-    doc(db, 'clients', input.name),
-    { name: input.name, email: input.email || '', accessCode: code, hasAccessCode: !!code },
+    doc(db, 'clients', cleanName),
+    { name: cleanName, email: safeString(input.email), accessCode: code, hasAccessCode: !!code },
     { merge: true }
   );
-  return { ok: true, name: input.name, email: input.email || '', hasAccessCode: !!code, plainAccessCode: code };
+  return { ok: true, name: cleanName, email: safeString(input.email), hasAccessCode: !!code, plainAccessCode: code };
 }
 
 export async function deleteClient(name: string): Promise<void> {
-  await deleteDoc(doc(db, 'clients', name));
+  const clean = safeTrim(name);
+  if (!clean) return;
+  await deleteDoc(doc(db, 'clients', clean));
 }
 
 export async function seedSampleData(): Promise<void> {
-  // Leeg laten - we willen geen nep-data in je echte administratie
   return;
 }
-
-// --- PUSH ---
 
 export async function getVapidPublicKey(): Promise<string> {
   const snap = await getDoc(doc(db, 'settings', 'push'));
   const data = snap.exists() ? (snap.data() as Record<string, unknown>) : {};
-  return (data.publicKey as string) || '';
+  return safeString(data.publicKey);
 }
 
 export async function subscribePush(subscription: PushSubscriptionJSON): Promise<void> {
   if (!subscription.endpoint) return;
-  await setDoc(doc(db, 'push_subscriptions', btoa(subscription.endpoint).slice(0, 100)), {
+  const safeKey = btoa(subscription.endpoint).replaceAll('/', '_').replaceAll('+', '-').slice(0, 100);
+  await setDoc(doc(db, 'push_subscriptions', safeKey), {
     ...subscription,
     createdAt: new Date().toISOString(),
   });
 }
 
 export async function sendTestPush(): Promise<void> {
-  // Push via Firebase zelf is in deze versie uitgeschakeld - geen server nodig
   return;
 }
 
 export async function unsubscribePush(endpoint: string): Promise<void> {
+  if (!endpoint) return;
   const snap = await getDocs(collection(db, 'push_subscriptions'));
   for (const d of snap.docs) {
     const data = d.data() as Record<string, unknown>;
