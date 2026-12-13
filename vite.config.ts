@@ -7,6 +7,9 @@ import {VitePWA} from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
   return {
+    // BELANGRIJK voor GitHub Pages project-site:
+    // https://buzzimessenger.github.io/AZTMS/
+    base: '/AZTMS/',
     plugins: [
       react(),
       tailwindcss(),
@@ -17,30 +20,30 @@ export default defineConfig(() => {
         registerType: 'autoUpdate',
         includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
         manifest: {
-          id: '/',
+          id: '/AZTMS/',
           name: 'AZexpress Transport TMS',
           short_name: 'AZexpress',
           description: 'Rittenadministratie, verplichte live GPS-tracking en mobiele ritmeldingen voor AZexpress.',
           theme_color: '#111214',
           background_color: '#f7f4ec',
           display: 'standalone',
-          start_url: '/',
-          scope: '/',
+          start_url: '/AZTMS/',
+          scope: '/AZTMS/',
           icons: [
             {
-              src: '/pwa-192x192.png',
+              src: '/AZTMS/pwa-192x192.png',
               sizes: '192x192',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/pwa-512x512.png',
+              src: '/AZTMS/pwa-512x512.png',
               sizes: '512x512',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/pwa-maskable-512x512.png',
+              src: '/AZTMS/pwa-maskable-512x512.png',
               sizes: '512x512',
               type: 'image/png',
               purpose: 'maskable',
@@ -85,6 +88,9 @@ export default defineConfig(() => {
       hmr: process.env.DISABLE_HMR !== 'true',
       // Disable file watching when DISABLE_HMR is true to save CPU during agent edits.
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
+    },
+    build: {
+      outDir: 'dist',
     },
   };
 });
